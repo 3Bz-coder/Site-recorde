@@ -1,0 +1,1335 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ستوديو محاكي وتسجيل المواقع</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --panel: #121722;
+    --panel-2: #181f2e;
+    --border: rgba(255,255,255,0.08);
+    --text: #f3f6fc;
+    --muted: #8b97ad;
+    --accent: #3b82f6;
+    --accent-hover: #2563eb;
+    --danger: #ef4444;
+    --success: #10b981;
+    --radius: 16px;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+  }
+  button, input, select { font-family: inherit; }
+  button { cursor: pointer; border: none; background: none; color: inherit; }
+
+  /* Topbar */
+  .topbar {
+    position: sticky; top: 0; z-index: 40;
+    background: rgba(11, 14, 20, 0.85);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 20px;
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  }
+  .brand {
+    display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; letter-spacing: -0.01em;
+  }
+  .brand-icon {
+    width: 34px; height: 34px; border-radius: 10px;
+    background: linear-gradient(135deg, #3b82f6, #6366f1);
+    display: grid; place-items: center; color: #fff;
+  }
+  .url-bar {
+    flex: 1; min-width: 260px; max-width: 620px;
+    display: flex; align-items: center; gap: 8px;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 5px 8px 5px 5px;
+    transition: border-color 0.2s var(--ease);
+  }
+  .url-bar:focus-within { border-color: var(--accent); }
+  .url-input {
+    flex: 1; background: transparent; border: none; outline: none;
+    color: var(--text); font-size: 13.5px; direction: ltr; text-align: left; padding: 6px 8px;
+  }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 600;
+    transition: transform 0.18s var(--ease), background 0.18s var(--ease), opacity 0.18s;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-danger { background: var(--danger); color: #fff; }
+  .btn-danger:hover { filter: brightness(1.08); }
+  .btn-ghost { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+  .btn-ghost:hover { background: rgba(255,255,255,0.08); }
+  .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+
+  /* Layout */
+  .workspace {
+    flex: 1; display: grid; grid-template-columns: 300px 1fr; gap: 18px;
+    padding: 18px 20px; max-width: 1500px; width: 100%; margin: 0 auto;
+  }
+  @media (max-width: 960px) {
+    .workspace { grid-template-columns: 1fr; }
+  }
+
+  /* Sidebar Controls */
+  .sidebar {
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 16px;
+  }
+  .card-title {
+    font-size: 12.5px; font-weight: 700; color: var(--muted);
+    margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between;
+  }
+  .seg-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+  }
+  .seg-btn {
+    padding: 8px 6px; border-radius: 10px; font-size: 12px; font-weight: 600;
+    background: var(--panel-2); border: 1px solid var(--border); color: var(--muted);
+    display: flex; flex-direction: column; align-items: center; gap: 5px;
+    transition: all 0.2s var(--ease);
+  }
+  .seg-btn.active {
+    background: rgba(59,130,246,0.16); border-color: var(--accent); color: #fff;
+  }
+  .presets { display: flex; flex-direction: column; gap: 7px; }
+  .preset-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 9px 11px; border-radius: 10px; background: var(--panel-2);
+    border: 1px solid var(--border); font-size: 12.5px; text-align: right;
+    transition: border-color 0.2s var(--ease), transform 0.2s var(--ease);
+  }
+  .preset-item:hover { border-color: rgba(255,255,255,0.22); transform: translateX(-2px); }
+  .preset-item.active { border-color: var(--accent); background: rgba(59,130,246,0.12); }
+
+  .control-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin-bottom: 10px; font-size: 13px;
+  }
+  .control-row:last-child { margin-bottom: 0; }
+  .select-input {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 10px; font-size: 12.5px; outline: none;
+  }
+
+  /* Stage */
+  .stage-wrap {
+    display: flex; flex-direction: column; gap: 14px; min-width: 0;
+  }
+  .stage-toolbar {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 12px 16px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  }
+  .rec-status {
+    display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600;
+  }
+  .rec-dot {
+    width: 10px; height: 10px; border-radius: 50%; background: var(--muted);
+    transition: background 0.2s;
+  }
+  .rec-dot.live {
+    background: var(--danger);
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+    animation: pulseRec 1.4s infinite;
+  }
+  @keyframes pulseRec {
+    0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+    70% { box-shadow: 0 0 0 9px rgba(239, 68, 68, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+  }
+  .timer { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, monospace; }
+
+  .stage-canvas-box {
+    position: relative; min-height: 520px;
+    border-radius: var(--radius); border: 1px solid var(--border);
+    padding: 28px; display: flex; align-items: center; justify-content: center;
+    overflow: hidden; transition: background 0.35s var(--ease);
+  }
+  .bg-studio { background: radial-gradient(circle at 20% 20%, #1e293b 0%, #0b0e14 75%); }
+  .bg-mesh { background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 45%, #0c4a6e 100%); }
+  .bg-clean { background: linear-gradient(135deg, #e2e8f0 0%, #f8fafc 100%); }
+
+  /* Device Emulator Frame - Exact Aspect Ratios (Zero Stretch) */
+  .device-frame {
+    background: #0f172a; border-radius: 20px; border: 1px solid rgba(255,255,255,0.16);
+    box-shadow: 0 28px 70px rgba(0,0,0,0.55);
+    display: flex; flex-direction: column; overflow: hidden;
+    transition: width 0.3s var(--ease), border-radius 0.3s var(--ease);
+    max-width: 100%;
+  }
+  .device-desktop { width: 100%; max-width: 960px; border-radius: 16px; }
+  .device-tablet { width: min(100%, 480px); border-radius: 24px; border-width: 6px; border-color: #1e293b; }
+  .device-mobile { width: min(100%, 300px); border-radius: 32px; border-width: 8px; border-color: #1e293b; }
+
+  .device-desktop .viewport-area { aspect-ratio: 16 / 9; }
+  .device-tablet .viewport-area { aspect-ratio: 820 / 1024; }
+  .device-mobile .viewport-area { aspect-ratio: 390 / 844; }
+
+  .stage-canvas-box.is-fullscreen {
+    position: fixed; inset: 0; z-index: 90; border-radius: 0; border: none;
+    padding: 12px; min-height: 100vh; height: 100dvh;
+  }
+  .stage-canvas-box.is-fullscreen .device-desktop { max-width: min(100%, calc((100dvh - 70px) * 16 / 9)); }
+  .stage-canvas-box.is-fullscreen .device-tablet { width: min(100%, calc((100dvh - 70px) * 820 / 1024)); }
+  .stage-canvas-box.is-fullscreen .device-mobile { width: min(100%, calc((100dvh - 70px) * 390 / 844)); }
+
+  .floating-dock {
+    position: fixed; bottom: 16px; left: 16px; z-index: 95;
+    background: rgba(15, 23, 42, 0.92); backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255,255,255,0.16); border-radius: 16px;
+    padding: 10px; box-shadow: 0 18px 42px rgba(0,0,0,0.6);
+    max-width: min(94vw, 370px); touch-action: none; user-select: none;
+  }
+  .floating-dock-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding-bottom: 6px; margin-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.08);
+    cursor: move; font-size: 12px; font-weight: 700; color: var(--muted);
+  }
+  .floating-dock-body {
+    display: flex; flex-wrap: wrap; gap: 6px;
+  }
+  .floating-dock.collapsed .floating-dock-body { display: none; }
+  .floating-dock.collapsed .floating-dock-head { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+
+  .device-chrome {
+    height: 36px; background: #161b26; border-bottom: 1px solid rgba(255,255,255,0.08);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 12px; gap: 10px; flex-shrink: 0;
+  }
+  .chrome-dots { display: flex; gap: 6px; }
+  .chrome-dots span { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,0.2); }
+  .chrome-url {
+    flex: 1; background: rgba(255,255,255,0.06); border-radius: 6px; padding: 3px 10px;
+    font-size: 11px; color: var(--muted); direction: ltr; text-align: center;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .viewport-area {
+    position: relative; width: 100%; background: #0f172a; overflow: hidden;
+  }
+  .viewport-iframe {
+    width: 100%; height: 100%; border: none; background: #fff; display: block;
+  }
+  .render-canvas {
+    width: 100%; height: 100%; display: block; cursor: crosshair;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+  }
+  .render-canvas:active { cursor: grabbing; }
+  .remote-cursor {
+    position: absolute; top: 50%; left: 50%; width: 22px; height: 22px;
+    pointer-events: none; z-index: 20; transform: translate(-2px, -2px);
+    filter: drop-shadow(0 2px 4px rgba(0,0,0,0.55));
+    transition: top 0.05s linear, left 0.05s linear;
+  }
+  .click-ripple {
+    position: absolute; width: 22px; height: 22px; border-radius: 50%;
+    border: 2px solid #3b82f6; background: rgba(59,130,246,0.25);
+    pointer-events: none; z-index: 19; transform: translate(-50%, -50%) scale(0.4);
+    animation: rippleOut 0.45s ease-out forwards;
+  }
+  @keyframes rippleOut {
+    to { transform: translate(-50%, -50%) scale(1.7); opacity: 0; }
+  }
+
+  /* Clips List */
+  .clips-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px;
+  }
+  .clip-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 12px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .clip-card video {
+    width: 100%; border-radius: 10px; background: #000; max-height: 170px;
+  }
+  .clip-meta {
+    display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted);
+  }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: #1e293b; color: #fff; border: 1px solid rgba(255,255,255,0.14);
+    padding: 10px 16px; border-radius: 12px; font-size: 13px; font-weight: 500;
+    opacity: 0; pointer-events: none; z-index: 100;
+    transition: opacity 0.25s var(--ease), transform 0.25s var(--ease);
+    box-shadow: 0 12px 30px rgba(0,0,0,0.4);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  .hidden { display: none !important; }
+  .badge {
+    font-size: 11px; padding: 3px 8px; border-radius: 999px; font-weight: 600;
+    background: rgba(59,130,246,0.15); color: #93c5fd;
+  }
+  .info-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    padding: 10px 14px; border-radius: 12px; font-size: 12.5px;
+    background: rgba(59,130,246,0.1); border: 1px solid rgba(59,130,246,0.25); color: #dbeafe;
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-icon">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2" y="3" width="20" height="14" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M8 21h8"/><path d="M12 17v4"/>
+      </svg>
+    </div>
+    <span>ستوديو محاكي وتسجيل المواقع</span>
+  </div>
+
+  <form class="url-bar" id="urlForm">
+    <input id="urlInput" class="url-input" type="url" value="https://3bz-coder.github.io/iv-production/" placeholder="https://example.com" required/>
+    <button type="submit" class="btn btn-primary btn-sm">فتح في المحاكي</button>
+  </form>
+
+  <div style="display:flex;gap:8px;align-items:center;">
+    <button type="button" id="captureTabBtn" class="btn btn-ghost btn-sm">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M15 10l4.553-2.276A1 1 0 0 1 21 8.618v6.764a1 1 0 0 1-1.447.894L15 14v-4z"/><rect x="3" y="6" width="12" height="12" rx="2"/>
+      </svg>
+      <span>تسجيل تبويب متصفح خارجي</span>
+    </button>
+  </div>
+</header>
+
+<main class="workspace">
+  <aside class="sidebar">
+    <div class="card">
+      <div class="card-title"><span>مقاس المحاكي</span><span class="badge" id="dimLabel">16:9</span></div>
+      <div class="seg-grid" id="deviceSelector">
+        <button type="button" class="seg-btn active" data-device="desktop">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          <span>كمبيوتر</span>
+        </button>
+        <button type="button" class="seg-btn" data-device="tablet">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+          <span>آيباد</span>
+        </button>
+        <button type="button" class="seg-btn" data-device="mobile">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="6" y="2" width="12" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+          <span>جوال</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>مصدر العرض والتجربة</span></div>
+      <div class="presets" id="sourceModeList">
+        <button type="button" class="preset-item active" data-mode="showcase" data-site="iv">
+          <span>محاكي تفاعلي: منصة IV PRODUCTION</span>
+          <span class="badge">قابل للتسجيل</span>
+        </button>
+        <button type="button" class="preset-item" data-mode="showcase" data-site="store">
+          <span>محاكي تفاعلي: متجر تقني حديث</span>
+          <span class="badge">قابل للتسجيل</span>
+        </button>
+        <button type="button" class="preset-item" data-mode="iframe">
+          <span>تضمين رابط الموقع مباشرة (iframe)</span>
+          <span class="badge">رابط حي</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>إعدادات التصوير والإخراج</span></div>
+      <div class="control-row">
+        <span>التمرير التلقائي</span>
+        <select id="scrollSpeed" class="select-input">
+          <option value="0" selected>ثابت (يدوي)</option>
+          <option value="1.1">ناعم (بطيء)</option>
+          <option value="2.2">متوسط</option>
+          <option value="3.8">سريع</option>
+        </select>
+      </div>
+      <div class="control-row">
+        <span>خلفية الاستوديو</span>
+        <select id="bgTheme" class="select-input">
+          <option value="bg-studio" selected>استوديو داكن</option>
+          <option value="bg-mesh">تدرج تقني</option>
+          <option value="bg-clean">أبيض نظيف</option>
+        </select>
+      </div>
+      <div class="control-row">
+        <span>الجودة والإطارات</span>
+        <select id="qualitySelect" class="select-input">
+          <option value="low" selected>توفير مساحة (480p • 15fps)</option>
+          <option value="med">متوازن (720p • 30fps)</option>
+          <option value="high">جودة عالية (1080p • 60fps)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>الخادم السحابي و VPN / Proxy</span><span class="badge">للمواقع المحجوبة</span></div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <input id="serverWsInput" class="select-input" type="url" placeholder="wss://your-recorder-server.com" style="width:100%;direction:ltr;text-align:left;" />
+        <input id="proxyInput" class="select-input" type="text" placeholder="socks5://user:pass@host:1080" style="width:100%;direction:ltr;text-align:left;" />
+        <button type="button" id="cloudRecordBtn" class="btn btn-ghost btn-sm" style="width:100%;">تشغيل وتسجيل عبر الخادم</button>
+      </div>
+    </div>
+  </aside>
+
+  <section class="stage-wrap">
+    <div class="info-banner" id="modeBanner">
+      <span>المحاكي التفاعلي يعمل بالرسم المباشر (60fps) لتجربة التسجيل التلقائي وتنزيل الفيديو فوراً. لتصوير أي موقع خارجي يحظر التضمين، استخدم زر «تسجيل تبويب متصفح خارجي» بالأعلى.</span>
+    </div>
+
+    <div class="stage-toolbar">
+      <div class="rec-status">
+        <span class="rec-dot" id="recDot"></span>
+        <span id="recLabel">جاهز للتسجيل</span>
+        <span class="timer" id="recTimer">00:00</span>
+      </div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" id="audioToggleBtn" class="btn btn-ghost btn-sm">الصوت: مغلق</button>
+        <button type="button" id="fullscreenBtn" class="btn btn-ghost btn-sm">شاشة كاملة</button>
+        <button type="button" id="showDockBtn" class="btn btn-ghost btn-sm">لوحة التحكم العائمة</button>
+        <button type="button" id="resetScrollBtn" class="btn btn-ghost btn-sm">أعلى الصفحة</button>
+        <button type="button" id="startRecBtn" class="btn btn-primary btn-sm">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="8"/></svg>
+          <span>بدء تسجيل المحاكي</span>
+        </button>
+        <button type="button" id="stopRecBtn" class="btn btn-danger btn-sm hidden">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+          <span>إيقاف وحفظ الفيديو</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="stage-toolbar" style="padding:10px 14px;">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span class="badge" id="replayStatusBadge">الريبلاي التلقائي: 00:00 / 03:00</span>
+        <span style="font-size:12px;color:var(--muted);">حفظ بأثر رجعي + حذف تلقائي بعد 5 دقائق</span>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-ghost btn-sm replay-btn" data-mins="1">حفظ آخر 1د</button>
+        <button type="button" class="btn btn-ghost btn-sm replay-btn" data-mins="2">حفظ آخر 2د</button>
+        <button type="button" class="btn btn-ghost btn-sm replay-btn" data-mins="3">حفظ آخر 3د</button>
+      </div>
+    </div>
+
+    <div class="stage-canvas-box bg-studio" id="stageBg">
+      <div class="device-frame device-desktop" id="deviceFrame">
+        <div class="device-chrome">
+          <div class="chrome-dots"><span></span><span></span><span></span></div>
+          <div class="chrome-url" id="chromeUrl">https://3bz-coder.github.io/iv-production/</div>
+          <div style="width:32px;"></div>
+        </div>
+        <div class="viewport-area" id="viewportArea">
+          <canvas id="simCanvas" class="render-canvas"></canvas>
+          <div id="remoteCursor" class="remote-cursor hidden">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#ffffff" stroke="#0f172a" stroke-width="1.8">
+              <path d="M4 2l15 10.5-6.5 1.5L9 20.5 4 2z"/>
+            </svg>
+          </div>
+          <iframe id="liveIframe" class="viewport-iframe hidden" sandbox="allow-scripts allow-forms allow-popups"></iframe>
+        </div>
+      </div>
+    </div>
+
+    <div class="stage-toolbar" id="remoteControlBar" style="padding:10px 14px;gap:10px;">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <button type="button" id="toggleMouseModeBtn" class="btn btn-primary btn-sm">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 2l14 9.5-6 1.5L9 19 4 2z"/></svg>
+          <span id="mouseModeLabel">وضع الماوس: لمس مباشر</span>
+        </button>
+        <button type="button" id="leftClickBtn" class="btn btn-ghost btn-sm">نقر يسار</button>
+        <button type="button" id="rightClickBtn" class="btn btn-ghost btn-sm">نقر يمين</button>
+        <button type="button" id="scrollUpBtn" class="btn btn-ghost btn-sm">أعلى</button>
+        <button type="button" id="scrollDownBtn" class="btn btn-ghost btn-sm">أسفل</button>
+        <button type="button" id="navBackBtn" class="btn btn-ghost btn-sm">رجوع</button>
+        <button type="button" id="navReloadBtn" class="btn btn-ghost btn-sm">تحديث</button>
+      </div>
+      <form id="remoteTypeForm" style="display:flex;gap:6px;flex:1;min-width:200px;">
+        <input id="remoteTypeInput" class="select-input" type="text" placeholder="اكتب نصاً لإرساله للصفحة..." style="flex:1;min-width:120px;" />
+        <button type="submit" class="btn btn-ghost btn-sm">إرسال</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>التسجيلات المحفوظة</span>
+        <span class="badge" id="clipCount">0 فيديو</span>
+      </div>
+      <div id="clipsEmpty" style="font-size:13px;color:var(--muted);padding:10px 0;">
+        اضغط «بدء تسجيل المحاكي» أو «تسجيل تبويب متصفح خارجي» لإنشاء أول مقطع فيديو ومعاينته هنا.
+      </div>
+      <div class="clips-grid" id="clipsGrid"></div>
+    </div>
+  </section>
+</main>
+
+<div class="floating-dock hidden" id="floatingDock">
+  <div class="floating-dock-head" id="dragDockHandle">
+    <span>تحكم سريع (اسحب لتحريك اللوحة)</span>
+    <div style="display:flex;gap:4px;">
+      <button type="button" id="collapseDockBtn" class="btn btn-ghost btn-sm" style="padding:3px 7px;font-size:11px;">إخفاء/إظهار</button>
+      <button type="button" id="exitFsDockBtn" class="btn btn-ghost btn-sm hidden" style="padding:3px 7px;font-size:11px;">خروج</button>
+    </div>
+  </div>
+  <div class="floating-dock-body">
+    <button type="button" id="fMouseMode" class="btn btn-primary btn-sm">الماوس</button>
+    <button type="button" id="fLeftClick" class="btn btn-ghost btn-sm">نقر يسار</button>
+    <button type="button" id="fRightClick" class="btn btn-ghost btn-sm">نقر يمين</button>
+    <button type="button" id="fScrollUp" class="btn btn-ghost btn-sm">أعلى</button>
+    <button type="button" id="fScrollDown" class="btn btn-ghost btn-sm">أسفل</button>
+    <button type="button" id="fRecToggle" class="btn btn-ghost btn-sm">تسجيل</button>
+    <button type="button" id="fReplay1" class="btn btn-ghost btn-sm">ريبلاي 1د</button>
+    <button type="button" id="fReplay2" class="btn btn-ghost btn-sm">2د</button>
+    <button type="button" id="fReplay3" class="btn btn-ghost btn-sm">3د</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  var simCanvas = document.getElementById('simCanvas');
+  var ctx = simCanvas.getContext('2d');
+  var liveIframe = document.getElementById('liveIframe');
+  var deviceFrame = document.getElementById('deviceFrame');
+  var stageBg = document.getElementById('stageBg');
+  var chromeUrl = document.getElementById('chromeUrl');
+  var urlInput = document.getElementById('urlInput');
+  var recDot = document.getElementById('recDot');
+  var recLabel = document.getElementById('recLabel');
+  var recTimer = document.getElementById('recTimer');
+  var startRecBtn = document.getElementById('startRecBtn');
+  var stopRecBtn = document.getElementById('stopRecBtn');
+  var clipsGrid = document.getElementById('clipsGrid');
+  var clipsEmpty = document.getElementById('clipsEmpty');
+  var clipCount = document.getElementById('clipCount');
+
+  var state = {
+    mode: 'showcase',
+    site: 'iv',
+    device: 'desktop',
+    scrollY: 0,
+    maxScroll: 780,
+    scrollSpeed: 0,
+    recording: false,
+    recStart: 0,
+    timerId: null,
+    mediaRecorder: null,
+    chunks: [],
+    clips: [],
+    dragging: false,
+    lastY: 0,
+    tick: 0
+  };
+
+  function showToast(msg) {
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._tid);
+    t._tid = setTimeout(function(){ t.classList.remove('show'); }, 3000);
+  }
+
+  function resizeCanvas() {
+    var rect = simCanvas.parentElement.getBoundingClientRect();
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    simCanvas.width = Math.max(300, Math.floor(rect.width * dpr));
+    simCanvas.height = Math.max(300, Math.floor(rect.height * dpr));
+  }
+
+  function roundRect(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+
+  function drawShowcase() {
+    if (state.mode !== 'showcase') return;
+    state.tick += 0.03;
+    if (state.recording && state.scrollSpeed > 0) {
+      state.scrollY += state.scrollSpeed * 1.4;
+      if (state.scrollY > state.maxScroll) state.scrollY = 0;
+    }
+
+    var w = simCanvas.width;
+    var h = simCanvas.height;
+    var isStore = state.site === 'store';
+    var pad = Math.max(20, w * 0.045);
+
+    ctx.save();
+    ctx.fillStyle = isStore ? '#f8fafc' : '#0b101b';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.translate(0, -state.scrollY);
+
+    // Header
+    ctx.fillStyle = isStore ? '#ffffff' : '#131b2e';
+    ctx.fillRect(0, 0, w, 68);
+    ctx.fillStyle = isStore ? '#0f172a' : '#f8fafc';
+    ctx.font = 'bold 20px Inter, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(isStore ? 'متجر نيكست التقني' : 'منصة IV PRODUCTION', w - pad, 42);
+
+    ctx.fillStyle = isStore ? '#2563eb' : '#3b82f6';
+    roundRect(ctx, pad, 18, 110, 32, 10);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 13px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(isStore ? 'السلة (3)' : 'تشغيل الراديو', pad + 55, 39);
+
+    // Hero
+    var heroY = 92;
+    var grad = ctx.createLinearGradient(pad, heroY, w - pad, heroY + 210);
+    if (isStore) {
+      grad.addColorStop(0, '#1d4ed8'); grad.addColorStop(1, '#4f46e5');
+    } else {
+      grad.addColorStop(0, '#1e293b'); grad.addColorStop(1, '#0f172a');
+    }
+    roundRect(ctx, pad, heroY, w - pad * 2, 210, 22);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Animated wave bar inside hero
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    for (var i = 0; i < 18; i++) {
+      var bh = 18 + Math.abs(Math.sin(state.tick + i * 0.45)) * 46;
+      var bx = pad + 26 + i * ((w - pad * 2 - 52) / 18);
+      roundRect(ctx, bx, heroY + 185 - bh, 8, bh, 4);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'right';
+    ctx.font = 'bold 28px Inter, sans-serif';
+    ctx.fillText(isStore ? 'أحدث الأجهزة الصوتية الاحترافية' : 'بث حصري ومزامنة سحابية فورية', w - pad - 24, heroY + 62);
+    ctx.fillStyle = 'rgba(255,255,255,0.78)';
+    ctx.font = '15px Inter, sans-serif';
+    ctx.fillText(isStore ? 'خصومات إطلاق تصل إلى 30% مع شحن سريع' : 'استمع لأعمال الأعضاء وصوّت في الحفل المباشر', w - pad - 24, heroY + 95);
+
+    // Cards Grid
+    var cols = w < 620 ? 1 : 2;
+    var cardW = (w - pad * 2 - (cols - 1) * 18) / cols;
+    var titles = isStore
+      ? ['سماعة ستوديو برو X1', 'مايكروفون بودكاست USB-C', 'واجهة صوتية 4K', 'مكبر صوت لاسلكي']
+      : ['يا بلادي — عبود', 'نبض الليل — فارس', 'صدى الصحراء — أحمد', 'تحدي القمة — فهد'];
+
+    for (var idx = 0; idx < 4; idx++) {
+      var r = Math.floor(idx / cols);
+      var c = idx % cols;
+      var cx = pad + c * (cardW + 18);
+      var cy = 330 + r * 205;
+
+      roundRect(ctx, cx, cy, cardW, 185, 18);
+      ctx.fillStyle = isStore ? '#ffffff' : '#161f33';
+      ctx.fill();
+      ctx.strokeStyle = isStore ? '#e2e8f0' : 'rgba(255,255,255,0.08)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      var cg = ctx.createLinearGradient(cx + 14, cy + 14, cx + cardW - 14, cy + 104);
+      cg.addColorStop(0, idx % 2 === 0 ? '#2563eb' : '#7c3aed');
+      cg.addColorStop(1, idx % 2 === 0 ? '#06b6d4' : '#ec4899');
+      roundRect(ctx, cx + 14, cy + 14, cardW - 28, 92, 12);
+      ctx.fillStyle = cg;
+      ctx.fill();
+
+      ctx.fillStyle = isStore ? '#0f172a' : '#f8fafc';
+      ctx.font = 'bold 16px Inter, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(titles[idx], cx + cardW - 16, cy + 134);
+
+      ctx.fillStyle = isStore ? '#64748b' : '#94a3b8';
+      ctx.font = '13px Inter, sans-serif';
+      ctx.fillText(isStore ? 'متوفر للشحن الفوري' : 'عمل حصري • 60fps', cx + cardW - 16, cy + 160);
+    }
+
+    // Footer section at bottom of scroll
+    var fy = 330 + Math.ceil(4 / cols) * 205 + 16;
+    roundRect(ctx, pad, fy, w - pad * 2, 130, 18);
+    ctx.fillStyle = isStore ? '#e2e8f0' : '#131b2e';
+    ctx.fill();
+    ctx.fillStyle = isStore ? '#0f172a' : '#f8fafc';
+    ctx.font = 'bold 18px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('نهاية العرض التجريبي — يعيد التمرير تلقائياً أثناء التسجيل', w / 2, fy + 70);
+
+    ctx.restore();
+  }
+
+  function loop() {
+    drawShowcase();
+    requestAnimationFrame(loop);
+  }
+
+  var DEV_VP = {
+    desktop: { w: 1280, h: 720 },
+    tablet: { w: 820, h: 1024 },
+    mobile: { w: 390, h: 844 }
+  };
+  var mouseCtrl = {
+    virtualMode: false,
+    cursorX: 0.5,
+    cursorY: 0.5,
+    downX: 0,
+    downY: 0,
+    moved: 0,
+    lastX: 0
+  };
+  var remoteCursor = document.getElementById('remoteCursor');
+  var viewportArea = document.getElementById('viewportArea');
+
+  function updateCursorUI() {
+    if (mouseCtrl.virtualMode) {
+      remoteCursor.classList.remove('hidden');
+      remoteCursor.style.left = (mouseCtrl.cursorX * 100).toFixed(2) + '%';
+      remoteCursor.style.top = (mouseCtrl.cursorY * 100).toFixed(2) + '%';
+    } else {
+      remoteCursor.classList.add('hidden');
+    }
+  }
+
+  function showRipple(pctX, pctY) {
+    var r = document.createElement('div');
+    r.className = 'click-ripple';
+    r.style.left = (pctX * 100) + '%';
+    r.style.top = (pctY * 100) + '%';
+    viewportArea.appendChild(r);
+    setTimeout(function(){ r.remove(); }, 480);
+  }
+
+  function sendRemoteClick(pctX, pctY, button) {
+    showRipple(pctX, pctY);
+    if (state.mode === 'cloud' && cloudWs && cloudWs.readyState === 1) {
+      var vp = DEV_VP[state.device] || DEV_VP.desktop;
+      cloudWs.send(JSON.stringify({
+        type: 'click',
+        x: Math.round(pctX * vp.w),
+        y: Math.round(pctY * vp.h),
+        button: button || 'left'
+      }));
+    } else {
+      showToast('تم إرسال نقرة (' + (button === 'right' ? 'يمين' : 'يسار') + ') — التحكم الكامل يعمل مع البث السحابي');
+    }
+  }
+
+  function sendRemoteWheel(deltaY) {
+    if (state.mode === 'cloud' && cloudWs && cloudWs.readyState === 1) {
+      cloudWs.send(JSON.stringify({ type: 'wheel', deltaY: deltaY }));
+    } else {
+      state.scrollY = Math.max(0, Math.min(state.maxScroll, state.scrollY + deltaY * 0.6));
+    }
+  }
+
+  simCanvas.addEventListener('pointerdown', function(e){
+    e.preventDefault();
+    state.dragging = true;
+    state.lastY = e.clientY;
+    mouseCtrl.lastX = e.clientX;
+    mouseCtrl.downX = e.clientX;
+    mouseCtrl.downY = e.clientY;
+    mouseCtrl.moved = 0;
+  }, { passive: false });
+
+  window.addEventListener('pointermove', function(e){
+    if (!state.dragging) return;
+    e.preventDefault();
+    var dx = e.clientX - mouseCtrl.lastX;
+    var dy = e.clientY - state.lastY;
+    mouseCtrl.lastX = e.clientX;
+    state.lastY = e.clientY;
+    mouseCtrl.moved += Math.abs(dx) + Math.abs(dy);
+
+    if (mouseCtrl.virtualMode) {
+      var rect = simCanvas.getBoundingClientRect();
+      mouseCtrl.cursorX = Math.max(0.01, Math.min(0.99, mouseCtrl.cursorX + (dx / Math.max(100, rect.width))));
+      mouseCtrl.cursorY = Math.max(0.01, Math.min(0.99, mouseCtrl.cursorY + (dy / Math.max(100, rect.height))));
+      updateCursorUI();
+      if (state.mode === 'cloud' && cloudWs && cloudWs.readyState === 1) {
+        var vp = DEV_VP[state.device] || DEV_VP.desktop;
+        cloudWs.send(JSON.stringify({ type: 'move', x: Math.round(mouseCtrl.cursorX * vp.w), y: Math.round(mouseCtrl.cursorY * vp.h) }));
+      }
+    } else {
+      sendRemoteWheel(-dy * 1.4);
+    }
+  });
+
+  window.addEventListener('pointerup', function(e){
+    if (!state.dragging) return;
+    state.dragging = false;
+    if (mouseCtrl.moved < 8 && e.target === simCanvas) {
+      if (mouseCtrl.virtualMode) {
+        sendRemoteClick(mouseCtrl.cursorX, mouseCtrl.cursorY, 'left');
+      } else {
+        var rect = simCanvas.getBoundingClientRect();
+        var px = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        var py = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+        sendRemoteClick(px, py, 'left');
+      }
+    }
+  });
+
+  simCanvas.addEventListener('wheel', function(e){
+    e.preventDefault();
+    sendRemoteWheel(e.deltaY);
+  }, { passive: false });
+
+  document.getElementById('toggleMouseModeBtn').addEventListener('click', function(){
+    mouseCtrl.virtualMode = !mouseCtrl.virtualMode;
+    document.getElementById('mouseModeLabel').textContent = mouseCtrl.virtualMode ? 'وضع الماوس: مؤشر حر' : 'وضع الماوس: لمس مباشر';
+    updateCursorUI();
+    showToast(mouseCtrl.virtualMode ? 'اسحب إصبعك لتحريك مؤشر الماوس، ثم اضغط نقر يسار أو يمين' : 'اضغط مباشرة على أي عنصر للنقر واسحب للتمرير');
+  });
+
+  document.getElementById('leftClickBtn').addEventListener('click', function(){
+    sendRemoteClick(mouseCtrl.cursorX, mouseCtrl.cursorY, 'left');
+  });
+  document.getElementById('rightClickBtn').addEventListener('click', function(){
+    sendRemoteClick(mouseCtrl.cursorX, mouseCtrl.cursorY, 'right');
+  });
+  document.getElementById('scrollUpBtn').addEventListener('click', function(){
+    sendRemoteWheel(-320);
+  });
+  document.getElementById('scrollDownBtn').addEventListener('click', function(){
+    sendRemoteWheel(320);
+  });
+  document.getElementById('navBackBtn').addEventListener('click', function(){
+    if (state.mode === 'cloud' && cloudWs && cloudWs.readyState === 1) cloudWs.send(JSON.stringify({ type: 'back' }));
+    else showToast('زر الرجوع يعمل أثناء البث السحابي');
+  });
+  document.getElementById('navReloadBtn').addEventListener('click', function(){
+    if (state.mode === 'cloud' && cloudWs && cloudWs.readyState === 1) cloudWs.send(JSON.stringify({ type: 'reload' }));
+    else showToast('زر التحديث يعمل أثناء البث السحابي');
+  });
+  document.getElementById('remoteTypeForm').addEventListener('submit', function(e){
+    e.preventDefault();
+    var inp = document.getElementById('remoteTypeInput');
+    var txt = inp.value;
+    if (!txt) return;
+    if (state.mode === 'cloud' && cloudWs && cloudWs.readyState === 1) {
+      cloudWs.send(JSON.stringify({ type: 'type', text: txt, enter: true }));
+      inp.value = '';
+      showToast('تم إرسال النص للصفحة');
+    } else {
+      showToast('إرسال النص يعمل أثناء البث السحابي');
+    }
+  });
+
+  // Device switching
+  document.getElementById('deviceSelector').addEventListener('click', function(e){
+    var btn = e.target.closest('.seg-btn');
+    if (!btn) return;
+    document.querySelectorAll('#deviceSelector .seg-btn').forEach(function(b){ b.classList.remove('active'); });
+    btn.classList.add('active');
+    var dev = btn.getAttribute('data-device');
+    state.device = dev;
+    deviceFrame.className = 'device-frame device-' + dev;
+    document.getElementById('dimLabel').textContent = dev === 'desktop' ? '16:9' : (dev === 'tablet' ? '4:3' : '9:16');
+    setTimeout(resizeCanvas, 380);
+  });
+
+  // Source mode switching
+  document.getElementById('sourceModeList').addEventListener('click', function(e){
+    var btn = e.target.closest('.preset-item');
+    if (!btn) return;
+    document.querySelectorAll('#sourceModeList .preset-item').forEach(function(b){ b.classList.remove('active'); });
+    btn.classList.add('active');
+    var mode = btn.getAttribute('data-mode');
+    state.mode = mode;
+    if (mode === 'showcase') {
+      state.site = btn.getAttribute('data-site') || 'iv';
+      state.scrollY = 0;
+      liveIframe.classList.add('hidden');
+      simCanvas.classList.remove('hidden');
+      chromeUrl.textContent = state.site === 'iv' ? 'https://3bz-coder.github.io/iv-production/' : 'https://next-store.demo/';
+      resizeCanvas();
+      startReplayBuffer();
+    } else {
+      simCanvas.classList.add('hidden');
+      liveIframe.classList.remove('hidden');
+      loadUrlInIframe(urlInput.value.trim());
+    }
+  });
+
+  function stopReplayBuffer() {
+    try {
+      if (replay.recorder && replay.recorder.state !== 'inactive') replay.recorder.stop();
+    } catch (e) {}
+    replay.header = null;
+    replay.chunks = [];
+  }
+
+  function loadUrlInIframe(url) {
+    if (!url) return;
+    stopReplayBuffer();
+    var badge = document.getElementById('replayStatusBadge');
+    if (badge) badge.textContent = 'الريبلاي التلقائي: يتطلب الخادم السحابي للروابط الخارجية';
+    chromeUrl.textContent = url;
+    liveIframe.src = url;
+    showToast('تم فتح الرابط للمعاينة فقط — لتسجيله فعلياً استخدم «تشغيل وتسجيل عبر الخادم»');
+  }
+
+  document.getElementById('urlForm').addEventListener('submit', function(e){
+    e.preventDefault();
+    var u = urlInput.value.trim();
+    if (!u) return;
+    document.querySelectorAll('#sourceModeList .preset-item').forEach(function(b){
+      b.classList.toggle('active', b.getAttribute('data-mode') === 'iframe');
+    });
+    state.mode = 'iframe';
+    simCanvas.classList.add('hidden');
+    liveIframe.classList.remove('hidden');
+    loadUrlInIframe(u);
+  });
+
+  document.getElementById('scrollSpeed').addEventListener('change', function(e){
+    state.scrollSpeed = parseFloat(e.target.value) || 0;
+  });
+  document.getElementById('bgTheme').addEventListener('change', function(e){
+    stageBg.className = 'stage-canvas-box ' + e.target.value;
+  });
+  document.getElementById('resetScrollBtn').addEventListener('click', function(){
+    state.scrollY = 0;
+    showToast('تمت العودة لأعلى الصفحة');
+  });
+
+  var QUALITY_CFG = {
+    low: { fps: 15, bps: 450000, label: '480p • 15fps' },
+    med: { fps: 30, bps: 1200000, label: '720p • 30fps' },
+    high: { fps: 60, bps: 3000000, label: '1080p • 60fps' }
+  };
+
+  function getQuality() {
+    var k = document.getElementById('qualitySelect').value || 'low';
+    return QUALITY_CFG[k] || QUALITY_CFG.low;
+  }
+
+  function fmtSec(sec) {
+    var s = Math.max(0, Math.floor(sec));
+    return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  }
+
+  function updateTimer() {
+    recTimer.textContent = fmtSec((Date.now() - state.recStart) / 1000);
+  }
+
+  // Rolling 3-minute Replay Ring Buffer for Canvas
+  var replay = { recorder: null, header: null, chunks: [], mime: 'video/webm', maxSec: 180 };
+  function startReplayBuffer() {
+    if (!window.MediaRecorder || state.mode !== 'showcase') return;
+    try {
+      if (replay.recorder && replay.recorder.state !== 'inactive') replay.recorder.stop();
+    } catch (e) {}
+    replay.header = null;
+    replay.chunks = [];
+    try {
+      var q = getQuality();
+      var mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+      replay.mime = mime;
+      var stream = simCanvas.captureStream(q.fps);
+      var mr = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: q.bps });
+      replay.recorder = mr;
+      mr.ondataavailable = function(e) {
+        if (!e.data || !e.data.size) return;
+        if (!replay.header) {
+          replay.header = e.data;
+        } else {
+          replay.chunks.push(e.data);
+          if (replay.chunks.length > replay.maxSec) replay.chunks.shift();
+        }
+        var badge = document.getElementById('replayStatusBadge');
+        if (badge && state.mode === 'showcase') {
+          badge.textContent = 'الريبلاي التلقائي: ' + fmtSec(replay.chunks.length) + ' / 03:00';
+        }
+      };
+      mr.start(1000);
+    } catch (e) {}
+  }
+
+  document.getElementById('qualitySelect').addEventListener('change', function(){
+    startReplayBuffer();
+    showToast('تم ضبط الجودة: ' + getQuality().label);
+  });
+
+  function startMediaRecorder(stream, label) {
+    if (!window.MediaRecorder) {
+      showToast('المتصفح لا يدعم MediaRecorder');
+      return;
+    }
+    var q = getQuality();
+    var mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+    state.chunks = [];
+    var mr = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: q.bps });
+    state.mediaRecorder = mr;
+    mr.ondataavailable = function(e){ if (e.data && e.data.size > 0) state.chunks.push(e.data); };
+    mr.onstop = function(){
+      stream.getTracks().forEach(function(t){ t.stop(); });
+      var blob = new Blob(state.chunks, { type: mime });
+      var url = URL.createObjectURL(blob);
+      var dur = recTimer.textContent;
+      addClip(url, label + ' (' + q.label + ')', dur, blob.size, 300);
+      setRecordingUI(false);
+      showToast('تم حفظ الفيديو — سيبقى متاحاً للتحميل لمدة 5 دقائق');
+    };
+    mr.start(250);
+    setRecordingUI(true);
+  }
+
+  function setRecordingUI(active) {
+    state.recording = active;
+    if (active) {
+      state.recStart = Date.now();
+      recDot.classList.add('live');
+      recLabel.textContent = 'جاري التسجيل...';
+      startRecBtn.classList.add('hidden');
+      stopRecBtn.classList.remove('hidden');
+      state.timerId = setInterval(updateTimer, 500);
+    } else {
+      clearInterval(state.timerId);
+      recDot.classList.remove('live');
+      recLabel.textContent = 'جاهز للتسجيل';
+      recTimer.textContent = '00:00';
+      stopRecBtn.classList.add('hidden');
+      startRecBtn.classList.remove('hidden');
+    }
+  }
+
+  function renderClips() {
+    clipCount.textContent = state.clips.length + ' فيديو';
+    if (!state.clips.length) {
+      clipsEmpty.classList.remove('hidden');
+      clipsGrid.innerHTML = '';
+      return;
+    }
+    clipsEmpty.classList.add('hidden');
+    clipsGrid.innerHTML = '';
+    state.clips.forEach(function(c, i){
+      var card = document.createElement('div');
+      card.className = 'clip-card';
+      card.innerHTML =
+        '<video controls playsinline src="' + c.url + '"></video>' +
+        '<div class="clip-meta"><span>' + c.title + '</span><span>' + c.duration + ' • ' + c.size + '</span></div>' +
+        '<div class="clip-meta" style="color:#fca5a5;"><span>ينحذف تلقائياً خلال</span><span class="timer" data-exp-id="' + c.id + '">' + fmtSec(c.expiresIn) + '</span></div>' +
+        '<a class="btn btn-primary btn-sm" href="' + c.url + '" download="iv-recording-' + (i+1) + '.webm">تحميل الفيديو</a>';
+      clipsGrid.appendChild(card);
+    });
+  }
+
+  function addClip(url, title, duration, bytes, expiresInSec) {
+    var mb = bytes ? (bytes / (1024 * 1024)).toFixed(2) + ' MB' : 'MP4';
+    state.clips.unshift({
+      id: 'c_' + Date.now() + '_' + Math.random().toString(36).slice(2,6),
+      url: url, title: title, duration: duration, size: mb,
+      expiresIn: expiresInSec || 300
+    });
+    renderClips();
+  }
+
+  // 5-minute auto-expiry ticker
+  setInterval(function(){
+    if (!state.clips.length) return;
+    var expiredAny = false;
+    state.clips = state.clips.filter(function(c){
+      c.expiresIn -= 1;
+      if (c.expiresIn <= 0) {
+        try { if (c.url.indexOf('blob:') === 0) URL.revokeObjectURL(c.url); } catch (e) {}
+        expiredAny = true;
+        return false;
+      }
+      var el = document.querySelector('[data-exp-id="' + c.id + '"]');
+      if (el) el.textContent = fmtSec(c.expiresIn);
+      return true;
+    });
+    if (expiredAny) {
+      renderClips();
+      showToast('تم حذف مقطع منتهي الصلاحية تلقائياً لتوفير المساحة');
+    }
+  }, 1000);
+
+  // Replay buttons (1m / 2m / 3m)
+  document.querySelectorAll('.replay-btn').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var mins = parseInt(btn.getAttribute('data-mins'), 10) || 1;
+      if (state.mode === 'cloud' && cloudWs && cloudWs.readyState === 1) {
+        cloudWs.send(JSON.stringify({ type: 'save_replay', minutes: mins }));
+        showToast('جاري استخراج آخر ' + mins + ' دقيقة من الخادم...');
+        return;
+      }
+      if (state.mode === 'iframe') {
+        showToast('المتصفح يمنع تسجيل المواقع الخارجية داخل iframe — شغّل الرابط عبر «تشغيل وتسجيل عبر الخادم»');
+        return;
+      }
+      if (!replay.header || !replay.chunks.length) {
+        showToast('ذاكرة الريبلاي قيد التجميع — انتظر ثوانٍ قليلة');
+        return;
+      }
+      var take = replay.chunks.slice(-(mins * 60));
+      var blob = new Blob([replay.header].concat(take), { type: replay.mime });
+      var url = URL.createObjectURL(blob);
+      addClip(url, 'ريبلاي آخر ' + mins + 'د (' + getQuality().label + ')', fmtSec(take.length), blob.size, 300);
+      showToast('تم حفظ ريبلاي آخر ' + mins + 'د — ينحذف تلقائياً بعد 5 دقائق');
+    });
+  });
+
+  // Record internal emulator canvas
+  startRecBtn.addEventListener('click', function(){
+    if (state.mode !== 'showcase') {
+      showToast('لتسجيل رابط خارجي مباشر، استخدم زر «تشغيل وتسجيل عبر الخادم» أو «تسجيل تبويب متصفح خارجي»');
+      return;
+    }
+    var q = getQuality();
+    try {
+      var stream = simCanvas.captureStream(q.fps);
+      startMediaRecorder(stream, state.site === 'iv' ? 'محاكي IV PRODUCTION' : 'محاكي المتجر التقني');
+    } catch (err) {
+      showToast('تعذر بدء تسجيل الكانفس');
+    }
+  });
+
+  stopRecBtn.addEventListener('click', function(){
+    if (state.mode === 'cloud' && cloudWs && cloudWs.readyState === 1) {
+      cloudWs.send(JSON.stringify({ type: 'stop' }));
+      setRecordingUI(false);
+      return;
+    }
+    if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
+      state.mediaRecorder.stop();
+    }
+  });
+
+  // Record external browser tab/window via getDisplayMedia
+  document.getElementById('captureTabBtn').addEventListener('click', async function(){
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+      showToast('ميزة التقاط التبويب غير مدعومة في هذا المتصفح/الإطار — استخدم المحاكي أو الخادم السحابي');
+      return;
+    }
+    try {
+      var q = getQuality();
+      var stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: q.fps },
+        audio: true
+      });
+      stream.getVideoTracks()[0].addEventListener('ended', function(){
+        if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') state.mediaRecorder.stop();
+      });
+      startMediaRecorder(stream, 'تسجيل تبويب خارجي');
+    } catch (e) {
+      showToast('تم إلغاء مشاركة التبويب أو أن البيئة الحالية تمنع التقاط الشاشة');
+    }
+  });
+
+  // Cloud Playwright + Proxy/VPN WebSocket mode
+  var cloudWs = null;
+  var remoteMode = false;
+  document.getElementById('cloudRecordBtn').addEventListener('click', function(){
+    var wsUrl = (document.getElementById('serverWsInput').value || '').trim();
+    var targetUrl = (urlInput.value || '').trim();
+    var proxyUrl = (document.getElementById('proxyInput').value || '').trim();
+
+    if (!wsUrl) {
+      if (window.location.protocol === 'https:' && window.location.host && !window.location.host.includes('googleusercontent')) {
+        wsUrl = 'wss://' + window.location.host;
+      } else {
+        showToast('أدخل رابط خادم التسجيل السحابي (wss://...) من حزمة السيرفر المرفقة لتشغيل مواقع VPN');
+        return;
+      }
+    }
+    if (!/^wss:\/\//i.test(wsUrl)) {
+      showToast('يجب أن يبدأ رابط الخادم بـ wss://');
+      return;
+    }
+    try {
+      if (cloudWs) cloudWs.close();
+      cloudWs = new WebSocket(wsUrl);
+      cloudWs.binaryType = 'arraybuffer';
+      remoteMode = true;
+      state.mode = 'cloud';
+      liveIframe.classList.add('hidden');
+      simCanvas.classList.remove('hidden');
+      chromeUrl.textContent = targetUrl;
+      resizeCanvas();
+      cloudWs.onopen = function(){
+        cloudWs.send(JSON.stringify({
+          type: 'start',
+          url: targetUrl,
+          device: state.device,
+          proxyUrl: proxyUrl,
+          scrollSpeed: state.scrollSpeed,
+          quality: document.getElementById('qualitySelect').value || 'low'
+        }));
+      };
+      cloudWs.onmessage = function(ev){
+        if (ev.data instanceof ArrayBuffer) {
+          var bytes = new Uint8Array(ev.data);
+          var pktType = bytes[0];
+          if (pktType === 1) {
+            var blob = new Blob([bytes.subarray(1)], { type: 'image/jpeg' });
+            if (window.createImageBitmap) {
+              createImageBitmap(blob).then(function(bmp){
+                ctx.drawImage(bmp, 0, 0, simCanvas.width, simCanvas.height);
+                bmp.close();
+              }).catch(function(){});
+            }
+          } else if (pktType === 2 && audioPlayer.enabled) {
+            audioPlayer.playPCM(bytes.subarray(1));
+          }
+          return;
+        }
+        try {
+          var msg = JSON.parse(ev.data);
+          if (msg.type === 'started') {
+            setRecordingUI(true);
+            showToast(msg.message);
+          } else if (msg.type === 'saved') {
+            addClip(msg.url, msg.label || 'تسجيل سحابي', recTimer.textContent, msg.size || 0, msg.expiresInSec || 300);
+            showToast('تم حفظ المقطع — ينحذف تلقائياً بعد 5 دقائق');
+          } else if (msg.type === 'stopped') {
+            setRecordingUI(false);
+            showToast(msg.message);
+          } else if (msg.type === 'error' || msg.type === 'status') {
+            showToast(msg.message);
+          }
+        } catch (err) {}
+      };
+      cloudWs.onerror = function(){
+        remoteMode = false;
+        state.mode = 'showcase';
+        showToast('تعذر الاتصال بالخادم السحابي — تأكد من تشغيل الخادم المرفق في الحزمة');
+      };
+    } catch (e) {
+      showToast('رابط الخادم غير صالح');
+    }
+  });
+
+  // Live PCM Audio Player (Web Audio API)
+  var audioPlayer = {
+    enabled: false,
+    ctx: null,
+    nextTime: 0,
+    toggle: function() {
+      this.enabled = !this.enabled;
+      var btn = document.getElementById('audioToggleBtn');
+      if (this.enabled) {
+        if (!this.ctx) {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC({ sampleRate: 24000 });
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+        this.nextTime = 0;
+        btn.textContent = 'الصوت: يعمل';
+        btn.classList.add('btn-primary');
+        btn.classList.remove('btn-ghost');
+        showToast('تم تفعيل صوت البث السحابي');
+      } else {
+        btn.textContent = 'الصوت: مغلق';
+        btn.classList.remove('btn-primary');
+        btn.classList.add('btn-ghost');
+      }
+    },
+    playPCM: function(u8) {
+      if (!this.ctx || u8.length < 2) return;
+      var samples = Math.floor(u8.length / 2);
+      var buf = this.ctx.createBuffer(1, samples, 24000);
+      var ch = buf.getChannelData(0);
+      var view = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+      for (var i = 0; i < samples; i++) {
+        ch[i] = view.getInt16(i * 2, true) / 32768;
+      }
+      var src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(this.ctx.destination);
+      var now = this.ctx.currentTime;
+      if (this.nextTime < now) this.nextTime = now + 0.04;
+      src.start(this.nextTime);
+      this.nextTime += buf.duration;
+    }
+  };
+  document.getElementById('audioToggleBtn').addEventListener('click', function(){ audioPlayer.toggle(); });
+
+  // Fullscreen & Draggable Floating Dock
+  var floatingDock = document.getElementById('floatingDock');
+  var exitFsDockBtn = document.getElementById('exitFsDockBtn');
+  var isFullscreen = false;
+
+  function setFullscreen(on) {
+    isFullscreen = on;
+    stageBg.classList.toggle('is-fullscreen', on);
+    document.getElementById('fullscreenBtn').textContent = on ? 'خروج من الشاشة الكاملة' : 'شاشة كاملة';
+    exitFsDockBtn.classList.toggle('hidden', !on);
+    if (on) floatingDock.classList.remove('hidden');
+    setTimeout(resizeCanvas, 120);
+  }
+  document.getElementById('fullscreenBtn').addEventListener('click', function(){ setFullscreen(!isFullscreen); });
+  exitFsDockBtn.addEventListener('click', function(){ setFullscreen(false); });
+  document.getElementById('showDockBtn').addEventListener('click', function(){
+    floatingDock.classList.toggle('hidden');
+  });
+  document.getElementById('collapseDockBtn').addEventListener('click', function(e){
+    e.stopPropagation();
+    floatingDock.classList.toggle('collapsed');
+  });
+
+  // Drag floating dock with touch/mouse
+  var dockDrag = { active: false, startX: 0, startY: 0, origLeft: 0, origTop: 0 };
+  document.getElementById('dragDockHandle').addEventListener('pointerdown', function(e){
+    if (e.target.tagName === 'BUTTON') return;
+    e.preventDefault();
+    var rect = floatingDock.getBoundingClientRect();
+    floatingDock.style.left = rect.left + 'px';
+    floatingDock.style.top = rect.top + 'px';
+    floatingDock.style.bottom = 'auto';
+    dockDrag = { active: true, startX: e.clientX, startY: e.clientY, origLeft: rect.left, origTop: rect.top };
+  }, { passive: false });
+  window.addEventListener('pointermove', function(e){
+    if (!dockDrag.active) return;
+    e.preventDefault();
+    var nx = Math.max(6, Math.min(window.innerWidth - 160, dockDrag.origLeft + (e.clientX - dockDrag.startX)));
+    var ny = Math.max(6, Math.min(window.innerHeight - 60, dockDrag.origTop + (e.clientY - dockDrag.startY)));
+    floatingDock.style.left = nx + 'px';
+    floatingDock.style.top = ny + 'px';
+  }, { passive: false });
+  window.addEventListener('pointerup', function(){ dockDrag.active = false; });
+
+  // Wire floating dock buttons to main controls
+  document.getElementById('fMouseMode').addEventListener('click', function(){ document.getElementById('toggleMouseModeBtn').click(); });
+  document.getElementById('fLeftClick').addEventListener('click', function(){ document.getElementById('leftClickBtn').click(); });
+  document.getElementById('fRightClick').addEventListener('click', function(){ document.getElementById('rightClickBtn').click(); });
+  document.getElementById('fScrollUp').addEventListener('click', function(){ document.getElementById('scrollUpBtn').click(); });
+  document.getElementById('fScrollDown').addEventListener('click', function(){ document.getElementById('scrollDownBtn').click(); });
+  document.getElementById('fRecToggle').addEventListener('click', function(){
+    if (state.recording) stopRecBtn.click(); else startRecBtn.click();
+  });
+  document.getElementById('fReplay1').addEventListener('click', function(){ document.querySelector('.replay-btn[data-mins="1"]').click(); });
+  document.getElementById('fReplay2').addEventListener('click', function(){ document.querySelector('.replay-btn[data-mins="2"]').click(); });
+  document.getElementById('fReplay3').addEventListener('click', function(){ document.querySelector('.replay-btn[data-mins="3"]').click(); });
+
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+  startReplayBuffer();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
