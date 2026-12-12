@@ -22,15 +22,24 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.use('/recordings', express.static(VIDEOS_DIR));
 
 const QUALITY_PRESETS = {
-  low: { scale: 0.65, fps: 15, crf: '30', jpegQ: 55, nth: 2, label: '480p • 15fps' },
-  med: { scale: 0.85, fps: 24, crf: '26', jpegQ: 68, nth: 1, label: '720p • 24fps' },
-  high: { scale: 1.0, fps: 30, crf: '22', jpegQ: 78, nth: 1, label: '1080p • 30fps' }
+  low: { scale: 0.65, fps: 15, crf: '30', jpegQ: 48, nth: 2, label: '480p • 15fps' },
+  med: { scale: 0.85, fps: 30, crf: '26', jpegQ: 58, nth: 1, label: '720p • 30fps' },
+  high: { scale: 1.0, fps: 60, crf: '23', jpegQ: 68, nth: 1, label: '1080p • 60fps' }
 };
 
 const DEVICE_VIEWPORTS = {
-  desktop: { width: 1280, height: 720, deviceScaleFactor: 1, isMobile: false },
-  tablet: { width: 820, height: 1024, deviceScaleFactor: 1, isMobile: true },
-  mobile: { width: 390, height: 844, deviceScaleFactor: 1, isMobile: true }
+  desktop: {
+    width: 1280, height: 720, deviceScaleFactor: 1, isMobile: false,
+    ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+  },
+  tablet: {
+    width: 820, height: 1024, deviceScaleFactor: 1, isMobile: true,
+    ua: 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
+  },
+  mobile: {
+    width: 390, height: 844, deviceScaleFactor: 1, isMobile: true,
+    ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
+  }
 };
 
 function scheduleAutoDelete(filePath) {
@@ -127,7 +136,6 @@ wss.on('connection', (ws) => {
       });
       audioProc.stdout.on('data', (chunk) => {
         if (ws.readyState === 1 && ws.bufferedAmount < 120000) {
-          // Prefix 0x02 for audio PCM packet
           const out = Buffer.allocUnsafe(chunk.length + 1);
           out[0] = 0x02;
           chunk.copy(out, 1);
@@ -157,23 +165,38 @@ wss.on('connection', (ws) => {
       const proxy = parseProxy(msg.proxyUrl);
 
       try {
-        ws.send(JSON.stringify({ type: 'status', message: proxy ? 'جاري الاتصال عبر VPN/Proxy...' : 'جاري تشغيل المتصفح السحابي...' }));
-        browser = await chromium.launch({
+        ws.send(JSON.stringify({ type: 'status', message: proxy ? 'جاري الاتصال عبر البروكسي...' : 'جاري تشغيل Chrome السحابي...' }));
+
+        const launchOpts = {
           headless: true,
           args: [
+            '--headless=new',
             '--no-sandbox',
             '--disable-setuid-sandbox',
             '--disable-dev-shm-usage',
+            '--disable-blink-features=AutomationControlled',
             '--autoplay-policy=no-user-gesture-required'
           ],
           env: { ...process.env, XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR || '/tmp/runtime-root' }
-        });
+        };
+        if (fs.existsSync('/usr/bin/google-chrome')) {
+          launchOpts.executablePath = '/usr/bin/google-chrome';
+        }
+
+        browser = await chromium.launch(launchOpts);
 
         context = await browser.newContext({
           viewport: { width: vp.width, height: vp.height },
           deviceScaleFactor: vp.deviceScaleFactor,
           isMobile: vp.isMobile,
+          userAgent: vp.ua,
+          locale: 'ar-SA',
           proxy
+        });
+
+        await context.addInitScript(() => {
+          Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
+          window.chrome = window.chrome || { runtime: {} };
         });
 
         page = await context.newPage();
@@ -193,7 +216,6 @@ wss.on('connection', (ws) => {
         cdp.on('Page.screencastFrame', async (frame) => {
           const jpgBuf = Buffer.from(frame.data, 'base64');
           if (ws.readyState === 1 && ws.bufferedAmount < 180000) {
-            // Prefix 0x01 for binary JPEG frame (fast, zero JSON/base64 overhead)
             const pkt = Buffer.allocUnsafe(jpgBuf.length + 1);
             pkt[0] = 0x01;
             jpgBuf.copy(pkt, 1);
