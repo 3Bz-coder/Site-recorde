@@ -15,16 +15,16 @@ const REPLAY_DIR = path.join(__dirname, 'replay_tmp');
 if (!fs.existsSync(VIDEOS_DIR)) fs.mkdirSync(VIDEOS_DIR, { recursive: true });
 if (!fs.existsSync(REPLAY_DIR)) fs.mkdirSync(REPLAY_DIR, { recursive: true });
 
-const AUTO_DELETE_MS = 5 * 60 * 1000; // 5 minutes
+const AUTO_DELETE_MS = 5 * 60 * 1000;
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/recordings', express.static(VIDEOS_DIR));
 
 const QUALITY_PRESETS = {
-  low: { scale: 0.65, fps: 15, crf: '30', label: '480p • 15fps' },
-  med: { scale: 0.85, fps: 30, crf: '26', label: '720p • 30fps' },
-  high: { scale: 1.0, fps: 60, crf: '21', label: '1080p • 60fps' }
+  low: { scale: 0.65, fps: 15, crf: '30', jpegQ: 55, nth: 2, label: '480p • 15fps' },
+  med: { scale: 0.85, fps: 24, crf: '26', jpegQ: 68, nth: 1, label: '720p • 24fps' },
+  high: { scale: 1.0, fps: 30, crf: '22', jpegQ: 78, nth: 1, label: '1080p • 30fps' }
 };
 
 const DEVICE_VIEWPORTS = {
@@ -62,8 +62,7 @@ wss.on('connection', (ws) => {
   let cdp = null;
   let scrollTimer = null;
   let ffmpegProc = null;
-  let isRecording = false;
-  let normalRecordFile = null;
+  let audioProc = null;
 
   function cleanReplayDir() {
     if (fs.existsSync(sessionReplayDir)) {
@@ -77,6 +76,10 @@ wss.on('connection', (ws) => {
       try { ffmpegProc.stdin.end(); ffmpegProc.kill('SIGTERM'); } catch {}
       ffmpegProc = null;
     }
+    if (audioProc) {
+      try { audioProc.kill('SIGTERM'); } catch {}
+      audioProc = null;
+    }
     try { if (cdp) await cdp.send('Page.stopScreencast').catch(() => {}); } catch {}
     try { if (context) await context.close(); } catch {}
     try { if (browser) await browser.close(); } catch {}
@@ -88,7 +91,6 @@ wss.on('connection', (ws) => {
     cleanReplayDir();
     fs.mkdirSync(sessionReplayDir, { recursive: true });
     const segPattern = path.join(sessionReplayDir, 'seg_%03d.ts');
-    // Rolling 10-second segments, wrap at 18 segments = 3 minutes max in disk/RAM
     ffmpegProc = spawn('ffmpeg', [
       '-y',
       '-f', 'image2pipe',
@@ -98,6 +100,8 @@ wss.on('connection', (ws) => {
       '-vf', `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`,
       '-c:v', 'libx264',
       '-preset', 'ultrafast',
+      '-tune', 'zerolatency',
+      '-threads', '1',
       '-crf', crf,
       '-pix_fmt', 'yuv420p',
       '-f', 'segment',
@@ -107,6 +111,31 @@ wss.on('connection', (ws) => {
       segPattern
     ]);
     ffmpegProc.on('error', () => {});
+  }
+
+  function startAudioStream() {
+    try {
+      audioProc = spawn('ffmpeg', [
+        '-f', 'pulse',
+        '-i', 'virtual_speaker.monitor',
+        '-ac', '1',
+        '-ar', '24000',
+        '-f', 's16le',
+        'pipe:1'
+      ], {
+        env: { ...process.env, XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR || '/tmp/runtime-root' }
+      });
+      audioProc.stdout.on('data', (chunk) => {
+        if (ws.readyState === 1 && ws.bufferedAmount < 120000) {
+          // Prefix 0x02 for audio PCM packet
+          const out = Buffer.allocUnsafe(chunk.length + 1);
+          out[0] = 0x02;
+          chunk.copy(out, 1);
+          ws.send(out);
+        }
+      });
+      audioProc.on('error', () => {});
+    } catch {}
   }
 
   ws.on('message', async (raw) => {
@@ -131,7 +160,13 @@ wss.on('connection', (ws) => {
         ws.send(JSON.stringify({ type: 'status', message: proxy ? 'جاري الاتصال عبر VPN/Proxy...' : 'جاري تشغيل المتصفح السحابي...' }));
         browser = await chromium.launch({
           headless: true,
-          args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
+          args: [
+            '--no-sandbox',
+            '--disable-setuid-sandbox',
+            '--disable-dev-shm-usage',
+            '--autoplay-policy=no-user-gesture-required'
+          ],
+          env: { ...process.env, XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR || '/tmp/runtime-root' }
         });
 
         context = await browser.newContext({
@@ -145,20 +180,33 @@ wss.on('connection', (ws) => {
         cdp = await context.newCDPSession(page);
 
         startReplayRing(preset.fps, width, height, preset.crf);
+        startAudioStream();
 
-        await cdp.send('Page.startScreencast', { format: 'jpeg', quality: msg.quality === 'low' ? 60 : 78, everyNthFrame: 1 });
+        await cdp.send('Page.startScreencast', {
+          format: 'jpeg',
+          quality: preset.jpegQ,
+          maxWidth: width,
+          maxHeight: height,
+          everyNthFrame: preset.nth
+        });
+
         cdp.on('Page.screencastFrame', async (frame) => {
-          if (ws.readyState === 1) {
-            ws.send(JSON.stringify({ type: 'frame', data: frame.data }));
+          const jpgBuf = Buffer.from(frame.data, 'base64');
+          if (ws.readyState === 1 && ws.bufferedAmount < 180000) {
+            // Prefix 0x01 for binary JPEG frame (fast, zero JSON/base64 overhead)
+            const pkt = Buffer.allocUnsafe(jpgBuf.length + 1);
+            pkt[0] = 0x01;
+            jpgBuf.copy(pkt, 1);
+            ws.send(pkt);
           }
           if (ffmpegProc && ffmpegProc.stdin.writable) {
-            ffmpegProc.stdin.write(Buffer.from(frame.data, 'base64'));
+            ffmpegProc.stdin.write(jpgBuf);
           }
           await cdp.send('Page.screencastFrameAck', { sessionId: frame.sessionId }).catch(() => {});
         });
 
         await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
-        ws.send(JSON.stringify({ type: 'started', message: `البث جاهز (${preset.label}) — الريبلاي التلقائي يعمل في الخلفية` }));
+        ws.send(JSON.stringify({ type: 'started', message: `البث جاهز (${preset.label})` }));
 
         const speed = Number(msg.scrollSpeed) || 0;
         if (speed > 0) {
@@ -184,7 +232,7 @@ wss.on('connection', (ws) => {
         return;
       }
       const minutes = Math.min(3, Math.max(1, Number(msg.minutes) || 1));
-      const neededSegs = minutes * 6; // 6 segments of 10s per minute
+      const neededSegs = minutes * 6;
       const files = fs.readdirSync(sessionReplayDir)
         .filter((f) => f.endsWith('.ts'))
         .map((f) => {
@@ -225,7 +273,6 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'stop') {
-      // Save full session or stop cleanly
       await cleanup();
       ws.send(JSON.stringify({ type: 'stopped', message: 'تم إيقاف البث السحابي' }));
     }
