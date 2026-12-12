@@ -1,0 +1,14 @@
+{
+  "name": "site-recorder-pro",
+  "version": "1.0.0",
+  "description": "Cloud & local website emulator + screen recorder with Playwright, FFmpeg, and SOCKS5/HTTP VPN proxy support",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.1",
+    "playwright": "^1.49.0",
+    "ws": "^8.18.0"
+  }
+}

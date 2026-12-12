@@ -1,0 +1,247 @@
+const express = require('express');
+const http = require('http');
+const path = require('path');
+const fs = require('fs');
+const { spawn } = require('child_process');
+const { WebSocketServer } = require('ws');
+const { chromium } = require('playwright');
+
+const app = express();
+const server = http.createServer(app);
+const wss = new WebSocketServer({ server });
+
+const VIDEOS_DIR = path.join(__dirname, 'recordings');
+const REPLAY_DIR = path.join(__dirname, 'replay_tmp');
+if (!fs.existsSync(VIDEOS_DIR)) fs.mkdirSync(VIDEOS_DIR, { recursive: true });
+if (!fs.existsSync(REPLAY_DIR)) fs.mkdirSync(REPLAY_DIR, { recursive: true });
+
+const AUTO_DELETE_MS = 5 * 60 * 1000; // 5 minutes
+
+app.use(express.json());
+app.use(express.static(path.join(__dirname, 'public')));
+app.use('/recordings', express.static(VIDEOS_DIR));
+
+const QUALITY_PRESETS = {
+  low: { scale: 0.65, fps: 15, crf: '30', label: '480p • 15fps' },
+  med: { scale: 0.85, fps: 30, crf: '26', label: '720p • 30fps' },
+  high: { scale: 1.0, fps: 60, crf: '21', label: '1080p • 60fps' }
+};
+
+const DEVICE_VIEWPORTS = {
+  desktop: { width: 1280, height: 720, deviceScaleFactor: 1, isMobile: false },
+  tablet: { width: 820, height: 1024, deviceScaleFactor: 1, isMobile: true },
+  mobile: { width: 390, height: 844, deviceScaleFactor: 1, isMobile: true }
+};
+
+function scheduleAutoDelete(filePath) {
+  setTimeout(() => {
+    fs.unlink(filePath, () => {});
+  }, AUTO_DELETE_MS);
+}
+
+function parseProxy(proxyUrl) {
+  if (!proxyUrl || !proxyUrl.trim()) return undefined;
+  try {
+    const u = new URL(proxyUrl.trim());
+    const cfg = { server: `${u.protocol}//${u.hostname}${u.port ? ':' + u.port : ''}` };
+    if (u.username) cfg.username = decodeURIComponent(u.username);
+    if (u.password) cfg.password = decodeURIComponent(u.password);
+    return cfg;
+  } catch {
+    return { server: proxyUrl.trim() };
+  }
+}
+
+wss.on('connection', (ws) => {
+  const sessionId = 's_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+  const sessionReplayDir = path.join(REPLAY_DIR, sessionId);
+
+  let browser = null;
+  let context = null;
+  let page = null;
+  let cdp = null;
+  let scrollTimer = null;
+  let ffmpegProc = null;
+  let isRecording = false;
+  let normalRecordFile = null;
+
+  function cleanReplayDir() {
+    if (fs.existsSync(sessionReplayDir)) {
+      fs.rmSync(sessionReplayDir, { recursive: true, force: true });
+    }
+  }
+
+  async function cleanup() {
+    if (scrollTimer) { clearInterval(scrollTimer); scrollTimer = null; }
+    if (ffmpegProc) {
+      try { ffmpegProc.stdin.end(); ffmpegProc.kill('SIGTERM'); } catch {}
+      ffmpegProc = null;
+    }
+    try { if (cdp) await cdp.send('Page.stopScreencast').catch(() => {}); } catch {}
+    try { if (context) await context.close(); } catch {}
+    try { if (browser) await browser.close(); } catch {}
+    browser = null; context = null; page = null; cdp = null;
+    cleanReplayDir();
+  }
+
+  function startReplayRing(fps, width, height, crf) {
+    cleanReplayDir();
+    fs.mkdirSync(sessionReplayDir, { recursive: true });
+    const segPattern = path.join(sessionReplayDir, 'seg_%03d.ts');
+    // Rolling 10-second segments, wrap at 18 segments = 3 minutes max in disk/RAM
+    ffmpegProc = spawn('ffmpeg', [
+      '-y',
+      '-f', 'image2pipe',
+      '-vcodec', 'mjpeg',
+      '-framerate', String(fps),
+      '-i', '-',
+      '-vf', `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`,
+      '-c:v', 'libx264',
+      '-preset', 'ultrafast',
+      '-crf', crf,
+      '-pix_fmt', 'yuv420p',
+      '-f', 'segment',
+      '-segment_time', '10',
+      '-segment_wrap', '18',
+      '-reset_timestamps', '1',
+      segPattern
+    ]);
+    ffmpegProc.on('error', () => {});
+  }
+
+  ws.on('message', async (raw) => {
+    let msg;
+    try { msg = JSON.parse(raw.toString()); } catch { return; }
+
+    if (msg.type === 'start') {
+      await cleanup();
+      const targetUrl = (msg.url || '').trim();
+      if (!/^https?:\/\//i.test(targetUrl)) {
+        ws.send(JSON.stringify({ type: 'error', message: 'الرابط غير صالح' }));
+        return;
+      }
+
+      const vp = DEVICE_VIEWPORTS[msg.device] || DEVICE_VIEWPORTS.desktop;
+      const preset = QUALITY_PRESETS[msg.quality] || QUALITY_PRESETS.low;
+      const width = Math.round((vp.width * preset.scale) / 2) * 2;
+      const height = Math.round((vp.height * preset.scale) / 2) * 2;
+      const proxy = parseProxy(msg.proxyUrl);
+
+      try {
+        ws.send(JSON.stringify({ type: 'status', message: proxy ? 'جاري الاتصال عبر VPN/Proxy...' : 'جاري تشغيل المتصفح السحابي...' }));
+        browser = await chromium.launch({
+          headless: true,
+          args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
+        });
+
+        context = await browser.newContext({
+          viewport: { width: vp.width, height: vp.height },
+          deviceScaleFactor: vp.deviceScaleFactor,
+          isMobile: vp.isMobile,
+          proxy
+        });
+
+        page = await context.newPage();
+        cdp = await context.newCDPSession(page);
+
+        startReplayRing(preset.fps, width, height, preset.crf);
+
+        await cdp.send('Page.startScreencast', { format: 'jpeg', quality: msg.quality === 'low' ? 60 : 78, everyNthFrame: 1 });
+        cdp.on('Page.screencastFrame', async (frame) => {
+          if (ws.readyState === 1) {
+            ws.send(JSON.stringify({ type: 'frame', data: frame.data }));
+          }
+          if (ffmpegProc && ffmpegProc.stdin.writable) {
+            ffmpegProc.stdin.write(Buffer.from(frame.data, 'base64'));
+          }
+          await cdp.send('Page.screencastFrameAck', { sessionId: frame.sessionId }).catch(() => {});
+        });
+
+        await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
+        ws.send(JSON.stringify({ type: 'started', message: `البث جاهز (${preset.label}) — الريبلاي التلقائي يعمل في الخلفية` }));
+
+        const speed = Number(msg.scrollSpeed) || 0;
+        if (speed > 0) {
+          scrollTimer = setInterval(async () => {
+            if (!page) return;
+            await page.evaluate((step) => {
+              window.scrollBy({ top: step * 18, behavior: 'auto' });
+              if ((window.innerHeight + window.scrollY) >= document.body.scrollHeight - 4) {
+                window.scrollTo(0, 0);
+              }
+            }, speed).catch(() => {});
+          }, 60);
+        }
+      } catch (err) {
+        ws.send(JSON.stringify({ type: 'error', message: 'تعذر فتح الرابط: ' + err.message }));
+        await cleanup();
+      }
+    }
+
+    if (msg.type === 'save_replay') {
+      if (!fs.existsSync(sessionReplayDir)) {
+        ws.send(JSON.stringify({ type: 'error', message: 'لا يوجد بث نشط لحفظ الريبلاي' }));
+        return;
+      }
+      const minutes = Math.min(3, Math.max(1, Number(msg.minutes) || 1));
+      const neededSegs = minutes * 6; // 6 segments of 10s per minute
+      const files = fs.readdirSync(sessionReplayDir)
+        .filter((f) => f.endsWith('.ts'))
+        .map((f) => {
+          const full = path.join(sessionReplayDir, f);
+          return { full, mtime: fs.statSync(full).mtimeMs };
+        })
+        .sort((a, b) => a.mtime - b.mtime)
+        .slice(-neededSegs);
+
+      if (!files.length) {
+        ws.send(JSON.stringify({ type: 'error', message: 'انتظر بضع ثوانٍ لامتلاء ذاكرة الريبلاي' }));
+        return;
+      }
+
+      const listFile = path.join(sessionReplayDir, `concat_${Date.now()}.txt`);
+      fs.writeFileSync(listFile, files.map((f) => `file '${f.full.replace(/'/g, "'\\''")}'`).join('\n'));
+      const outName = `replay_${minutes}m_${Date.now()}.mp4`;
+      const outPath = path.join(VIDEOS_DIR, outName);
+
+      const merge = spawn('ffmpeg', ['-y', '-f', 'concat', '-safe', '0', '-i', listFile, '-c', 'copy', outPath]);
+      merge.on('close', (code) => {
+        fs.unlink(listFile, () => {});
+        if (code === 0 && fs.existsSync(outPath)) {
+          scheduleAutoDelete(outPath);
+          const size = fs.statSync(outPath).size;
+          ws.send(JSON.stringify({
+            type: 'saved',
+            url: '/recordings/' + outName,
+            fileName: outName,
+            label: `ريبلاي آخر ${minutes} د`,
+            size,
+            expiresInSec: 300
+          }));
+        } else {
+          ws.send(JSON.stringify({ type: 'error', message: 'تعذر دمج مقطع الريبلاي' }));
+        }
+      });
+    }
+
+    if (msg.type === 'stop') {
+      // Save full session or stop cleanly
+      await cleanup();
+      ws.send(JSON.stringify({ type: 'stopped', message: 'تم إيقاف البث السحابي' }));
+    }
+
+    if (msg.type === 'click' && page) {
+      await page.mouse.click(msg.x, msg.y).catch(() => {});
+    }
+    if (msg.type === 'wheel' && page) {
+      await page.mouse.wheel(0, msg.deltaY).catch(() => {});
+    }
+  });
+
+  ws.on('close', cleanup);
+});
+
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => {
+  console.log(`Site Recorder Pro running on http://localhost:${PORT}`);
+});
