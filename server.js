@@ -231,10 +231,24 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'click' && page) {
-      await page.mouse.click(msg.x, msg.y).catch(() => {});
+      const btn = msg.button === 'right' ? 'right' : 'left';
+      await page.mouse.click(Number(msg.x) || 0, Number(msg.y) || 0, { button: btn }).catch(() => {});
+    }
+    if (msg.type === 'move' && page) {
+      await page.mouse.move(Number(msg.x) || 0, Number(msg.y) || 0).catch(() => {});
     }
     if (msg.type === 'wheel' && page) {
-      await page.mouse.wheel(0, msg.deltaY).catch(() => {});
+      await page.mouse.wheel(0, Number(msg.deltaY) || 0).catch(() => {});
+    }
+    if (msg.type === 'back' && page) {
+      await page.goBack({ waitUntil: 'domcontentloaded' }).catch(() => {});
+    }
+    if (msg.type === 'reload' && page) {
+      await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
+    }
+    if (msg.type === 'type' && page && msg.text) {
+      await page.keyboard.type(String(msg.text)).catch(() => {});
+      if (msg.enter) await page.keyboard.press('Enter').catch(() => {});
     }
   });
 
